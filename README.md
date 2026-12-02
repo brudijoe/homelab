@@ -36,12 +36,14 @@ vault_ansible_ssh_pass: "yourRaspberryPiSSHPassword"
 ```
 
 For Subchecker, add a database password and an ntfy topic to the encrypted
-vault. Generate a URL-safe hexadecimal password (for example,
-`openssl rand -hex 32`) so it can be used in `DATABASE_URL` without escaping:
+vault. For Mediamanager, add a separate `vault_mediamanager_db_password`.
+Generate URL-safe hexadecimal passwords (for example, `openssl rand -hex 32`)
+so they can be used in `DATABASE_URL` without escaping:
 
 ```yaml
 vault_subchecker_db_password: "64-hexadecimal-characters"
 vault_subchecker_ntfy_topic: "a-long-random-private-topic"
+vault_mediamanager_db_password: "64-different-hexadecimal-characters"
 ```
 
 Add these entries with `ansible-vault edit
@@ -53,6 +55,25 @@ starts PostgreSQL with a persistent Docker volume, applies the database schema,
 and publishes the frontend at port `5173`. It requires the `community.docker`
 collection and the Docker Python package; both are installed through the
 repository's Ansible requirements and Docker role.
+
+The Mediamanager role uses a separate PostgreSQL container and persistent
+volume, builds the backend and frontend on the Pi, applies the database schema,
+and publishes the frontend at `http://192.168.0.9:5174/`. It connects to
+Subchecker at port `5173`. Add `vault_mediamanager_db_password` to the encrypted
+vault using a URL-safe hexadecimal password (for example, `openssl rand -hex
+32`). Optionally add `vault_mediamanager_youtube_api_key` to enable YouTube Data
+API metadata lookups.
+
+Deploy only Mediamanager from the homelab repository root in WSL:
+
+```bash
+ansible-galaxy collection install -r ansible-pi-docker/requirements.yml
+ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
+```
+
+The playbook expects the sibling `mediamanager` checkout to be present beside
+the `homelab` checkout; it copies the local frontend proxy configuration to the
+Pi before building the image.
 
 > **Note:** Never commit `secrets.pass`. The `vault.yml` on the other hand is
 > encrypted and can safely be checked into the repository.

@@ -1,0 +1,154 @@
+- name: Check required Mediamanager secrets
+  ansible.builtin.assert:
+    that:
+      - vault_mediamanager_db_password is defined
+    fail_msg: >-
+      Add vault_mediamanager_db_password to the encrypted Ansible vault.
+
+- name: Validate Mediamanager database password
+  ansible.builtin.assert:
+    that:
+      - vault_mediamanager_db_password is match('^[A-Fa-f0-9]{32,}$')
+    fail_msg: >-
+      The Mediamanager database password must contain at least 32 hexadecimal
+      characters.
+
+- name: Checkout Mediamanager repository
+  ansible.builtin.git:
+    repo: "{{ mediamanager_repo_url }}"
+    dest: "{{ mediamanager_path }}"
+    version: main
+    update: true
+
+- name: Install current Mediamanager frontend proxy configuration
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../mediamanager/mediamanager-web-app/nginx.conf"
+    dest: "{{ mediamanager_path }}/mediamanager-web-app/nginx.conf"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create Mediamanager Docker network
+  community.docker.docker_network:
+    name: mediamanager-network
+    state: present
+
+- name: Install Mediamanager environment file
+  ansible.builtin.template:
+    src: mediamanager.env.j2
+    dest: "{{ mediamanager_path }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Build Mediamanager backend image
+  community.docker.docker_image:
+    name: mediamanager-backend
+    tag: latest
+    source: build
+    force_source: true
+    build:
+      path: "{{ mediamanager_path }}/mediamanager-backend"
+      target: runtime
+
+- name: Build Mediamanager migration image
+  community.docker.docker_image:
+    name: mediamanager-migrations
+    tag: latest
+    source: build
+    force_source: true
+    build:
+      path: "{{ mediamanager_path }}/mediamanager-backend"
+      target: migrate
+
+- name: Build Mediamanager frontend image
+  community.docker.docker_image:
+    name: mediamanager-frontend
+    tag: latest
+    source: build
+    force_source: true
+    build:
+      path: "{{ mediamanager_path }}/mediamanager-web-app"
+      target: runtime
+
+- name: Start Mediamanager database
+  community.docker.docker_container:
+    name: mediamanager-db
+    image: postgres:16
+    state: started
+    restart_policy: unless-stopped
+    env_file: "{{ mediamanager_path }}/.env"
+    volumes:
+      - mediamanager-postgres-data:/var/lib/postgresql/data
+    networks:
+      - name: mediamanager-network
+    networks_cli_compatible: true
+
+- name: Wait for Mediamanager database
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - mediamanager-db
+      - pg_isready
+      - -U
+      - "{{ mediamanager_db_user }}"
+      - -d
+      - "{{ mediamanager_db_name }}"
+  register: mediamanager_db_ready
+  changed_when: false
+  retries: 30
+  delay: 2
+  until: mediamanager_db_ready.rc == 0
+
+- name: Inspect existing Mediamanager backend
+  community.docker.docker_container_info:
+    name: mediamanager-backend
+  register: mediamanager_backend_info
+
+- name: Stop existing Mediamanager backend before schema update
+  community.docker.docker_container:
+    name: mediamanager-backend
+    state: stopped
+  when: mediamanager_backend_info.exists
+
+- name: Apply Mediamanager database schema
+  community.docker.docker_container:
+    name: mediamanager-migrate
+    image: mediamanager-migrations:latest
+    command: npm run db:push
+    state: started
+    detach: false
+    cleanup: true
+    env_file: "{{ mediamanager_path }}/.env"
+    networks:
+      - name: mediamanager-network
+    networks_cli_compatible: true
+  no_log: true
+
+- name: Start Mediamanager backend
+  community.docker.docker_container:
+    name: mediamanager-backend
+    image: mediamanager-backend:latest
+    state: started
+    restart_policy: unless-stopped
+    env_file: "{{ mediamanager_path }}/.env"
+    networks:
+      - name: mediamanager-network
+    networks_cli_compatible: true
+    recreate: true
+  no_log: true
+
+- name: Start Mediamanager frontend
+  community.docker.docker_container:
+    name: mediamanager-frontend
+    image: mediamanager-frontend:latest
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ mediamanager_host_port }}:80"
+    networks:
+      - name: mediamanager-network
+    networks_cli_compatible: true
+    recreate: true

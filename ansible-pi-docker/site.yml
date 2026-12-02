@@ -7,4 +7,7 @@
     - docker
     - networking
     - subchecker
+    - role: mediamanager
+      tags:
+        - mediamanager
     - sysstat
