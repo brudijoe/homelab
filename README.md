@@ -35,27 +35,18 @@ Enter the following content in the editor and save:
 vault_ansible_ssh_pass: "yourRaspberryPiSSHPassword"
 ```
 
-For Subchecker, add a database password and an ntfy topic to the encrypted
-vault. For Mediamanager, add a separate `vault_mediamanager_db_password`.
-Generate URL-safe hexadecimal passwords (for example, `openssl rand -hex 32`)
-so they can be used in `DATABASE_URL` without escaping:
+For Mediamanager, add a database password and ntfy topic to the encrypted
+vault. Generate a URL-safe hexadecimal password (for example,
+`openssl rand -hex 32`) so it can be used in `DATABASE_URL` without escaping:
 
 ```yaml
-vault_subchecker_db_password: "64-hexadecimal-characters"
-vault_subchecker_ntfy_topic: "a-long-random-private-topic"
-vault_mediamanager_db_password: "64-different-hexadecimal-characters"
-vault_mediamanager_ntfy_topic: "another-long-random-private-topic"
+vault_mediamanager_db_password: "64-hexadecimal-characters"
+vault_mediamanager_ntfy_topic: "a-long-random-private-topic"
 ```
 
 Add these entries with `ansible-vault edit
 ./ansible-pi-docker/group_vars/myhosts/vault.yml`. Do not put them in the
 unencrypted `vars.yml`.
-
-The Subchecker role builds the backend and frontend images on the Raspberry Pi,
-starts PostgreSQL with a persistent Docker volume, applies the database schema,
-and publishes the frontend at port `5173`. It requires the `community.docker`
-collection and the Docker Python package; both are installed through the
-repository's Ansible requirements and Docker role.
 
 The Mediamanager role uses a separate PostgreSQL container and persistent
 volume, builds the backend and frontend on the Pi, applies the database schema,
@@ -75,7 +66,24 @@ ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
 
 The playbook expects the sibling `mediamanager` checkout to be present beside
 the `homelab` checkout; it copies the local frontend proxy configuration to the
-Pi before building the image.
+Pi before building the image. Subchecker is no longer included in the playbook.
+This only stops future deployments: existing Subchecker containers, its
+database volume, and its backups are left untouched.
+
+## Switch the local backup to Mediamanager
+
+Mediamanager has its own backup scripts and Restic repository. Follow the
+backup setup in the Mediamanager README from the `mediamanager` repository
+root. Keep its repository separate from the existing Subchecker repository:
+the snapshots contain different databases.
+
+Create and test a successful Mediamanager backup before disabling the old
+scheduled task. Then, in PowerShell, remove only the old scheduled task; this
+does not delete its Restic snapshots:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'Subchecker local backup' -Confirm:$false
+```
 
 > **Note:** Never commit `secrets.pass`. The `vault.yml` on the other hand is
 > encrypted and can safely be checked into the repository.

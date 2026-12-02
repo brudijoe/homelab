@@ -6,7 +6,6 @@
     - common
     - docker
     - networking
-    - subchecker
     - role: mediamanager
       tags:
         - mediamanager

@@ -16,6 +16,43 @@
       The Mediamanager database password must contain at least 32 hexadecimal
       characters and the ntfy topic must not be empty.
 
+- name: Check for an existing Mediamanager checkout
+  ansible.builtin.stat:
+    path: "{{ mediamanager_path }}/.git"
+  register: mediamanager_git_dir
+
+- name: Check for local changes to the copied frontend proxy configuration
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - "{{ mediamanager_path }}"
+      - diff
+      - --quiet
+      - HEAD
+      - --
+      - mediamanager-web-app/nginx.conf
+  register: mediamanager_proxy_config_diff
+  changed_when: false
+  failed_when: mediamanager_proxy_config_diff.rc not in [0, 1]
+  when: mediamanager_git_dir.stat.exists
+
+- name: Restore copied frontend proxy configuration before updating repository
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - "{{ mediamanager_path }}"
+      - restore
+      - --source=HEAD
+      - --staged
+      - --worktree
+      - --
+      - mediamanager-web-app/nginx.conf
+  when:
+    - mediamanager_git_dir.stat.exists
+    - mediamanager_proxy_config_diff.rc | default(0) == 1
+
 - name: Checkout Mediamanager repository
   ansible.builtin.git:
     repo: "{{ mediamanager_repo_url }}"
