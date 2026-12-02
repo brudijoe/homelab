@@ -44,6 +44,7 @@ so they can be used in `DATABASE_URL` without escaping:
 vault_subchecker_db_password: "64-hexadecimal-characters"
 vault_subchecker_ntfy_topic: "a-long-random-private-topic"
 vault_mediamanager_db_password: "64-different-hexadecimal-characters"
+vault_mediamanager_ntfy_topic: "another-long-random-private-topic"
 ```
 
 Add these entries with `ansible-vault edit
@@ -58,11 +59,12 @@ repository's Ansible requirements and Docker role.
 
 The Mediamanager role uses a separate PostgreSQL container and persistent
 volume, builds the backend and frontend on the Pi, applies the database schema,
-and publishes the frontend at `http://192.168.0.9:5174/`. It connects to
-Subchecker at port `5173`. Add `vault_mediamanager_db_password` to the encrypted
-vault using a URL-safe hexadecimal password (for example, `openssl rand -hex
-32`). Optionally add `vault_mediamanager_youtube_api_key` to enable YouTube Data
-API metadata lookups.
+and publishes the frontend at `http://192.168.0.9:5174/`. Add
+`vault_mediamanager_db_password` to the encrypted vault using a URL-safe
+hexadecimal password (for example, `openssl rand -hex 32`). Set
+`vault_mediamanager_ntfy_topic` to a private topic name for subtitle
+notifications. Optionally add `vault_mediamanager_youtube_api_key` to enable
+YouTube Data API metadata lookups.
 
 Deploy only Mediamanager from the homelab repository root in WSL:
 

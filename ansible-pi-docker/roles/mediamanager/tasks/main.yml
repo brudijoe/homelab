@@ -2,16 +2,19 @@
   ansible.builtin.assert:
     that:
       - vault_mediamanager_db_password is defined
+      - vault_mediamanager_ntfy_topic is defined
     fail_msg: >-
-      Add vault_mediamanager_db_password to the encrypted Ansible vault.
+      Add vault_mediamanager_db_password and vault_mediamanager_ntfy_topic to
+      the encrypted Ansible vault.
 
 - name: Validate Mediamanager database password
   ansible.builtin.assert:
     that:
       - vault_mediamanager_db_password is match('^[A-Fa-f0-9]{32,}$')
+      - vault_mediamanager_ntfy_topic | length > 0
     fail_msg: >-
       The Mediamanager database password must contain at least 32 hexadecimal
-      characters.
+      characters and the ntfy topic must not be empty.
 
 - name: Checkout Mediamanager repository
   ansible.builtin.git:
