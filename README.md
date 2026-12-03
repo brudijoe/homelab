@@ -66,24 +66,24 @@ ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
 
 The playbook expects the sibling `mediamanager` checkout to be present beside
 the `homelab` checkout; it copies the local frontend proxy configuration to the
-Pi before building the image. Subchecker is no longer included in the playbook.
-This only stops future deployments: existing Subchecker containers, its
-database volume, and its backups are left untouched.
+Pi before building the image. Subchecker is no longer included in the regular
+playbook.
 
-## Switch the local backup to Mediamanager
+To retire the existing Subchecker deployment on the Pi, run this from the
+homelab repository root in WSL. This removes its frontend, backend, and
+database containers, the `subchecker-postgres-data` volume (permanently
+deleting the database), and its Docker network. The `/opt/subchecker` checkout
+is retained:
 
-Mediamanager has its own backup scripts and Restic repository. Follow the
-backup setup in the Mediamanager README from the `mediamanager` repository
-root. Keep its repository separate from the existing Subchecker repository:
-the snapshots contain different databases.
-
-Create and test a successful Mediamanager backup before disabling the old
-scheduled task. Then, in PowerShell, remove only the old scheduled task; this
-does not delete its Restic snapshots:
-
-```powershell
-Unregister-ScheduledTask -TaskName 'Subchecker local backup' -Confirm:$false
+```bash
+ansible-playbook ansible-pi-docker/retire-subchecker.yml \
+  --extra-vars confirm_subchecker_purge=true \
+  --ask-become-pass
 ```
+
+The local Subchecker backup task and its Restic repository have been retired.
+When backups are set up again, initialize the desired backup from that
+application's repository instructions.
 
 > **Note:** Never commit `secrets.pass`. The `vault.yml` on the other hand is
 > encrypted and can safely be checked into the repository.

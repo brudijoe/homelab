@@ -1,0 +1,38 @@
+---
+- name: Retire Subchecker containers and database
+  hosts: myhosts
+  become: true
+
+  tasks:
+    - name: Require explicit confirmation before removing Subchecker data
+      ansible.builtin.assert:
+        that:
+          - confirm_subchecker_purge | default(false) | bool
+        fail_msg: >-
+          Refusing to remove Subchecker resources. Re-run with
+          --extra-vars confirm_subchecker_purge=true to confirm.
+
+    - name: Remove Subchecker frontend container
+      community.docker.docker_container:
+        name: subchecker-frontend
+        state: absent
+
+    - name: Remove Subchecker backend container
+      community.docker.docker_container:
+        name: subchecker-backend
+        state: absent
+
+    - name: Remove Subchecker database container
+      community.docker.docker_container:
+        name: subchecker-db
+        state: absent
+
+    - name: Remove Subchecker database volume
+      community.docker.docker_volume:
+        name: subchecker-postgres-data
+        state: absent
+
+    - name: Remove Subchecker Docker network
+      community.docker.docker_network:
+        name: subchecker-network
+        state: absent
