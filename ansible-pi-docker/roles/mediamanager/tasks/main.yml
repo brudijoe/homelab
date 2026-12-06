@@ -3,18 +3,22 @@
     that:
       - vault_mediamanager_db_password is defined
       - vault_mediamanager_ntfy_topic is defined
+      - vault_mediamanager_youtube_api_key is defined
     fail_msg: >-
-      Add vault_mediamanager_db_password and vault_mediamanager_ntfy_topic to
-      the encrypted Ansible vault.
+      Add vault_mediamanager_db_password, vault_mediamanager_ntfy_topic and
+      vault_mediamanager_youtube_api_key to the encrypted Ansible vault.
 
+# Without the YouTube key the backend silently falls back to URL identifiers
+# as channel names, so a missing key would go unnoticed.
 - name: Validate Mediamanager database password
   ansible.builtin.assert:
     that:
       - vault_mediamanager_db_password is match('^[A-Fa-f0-9]{32,}$')
       - vault_mediamanager_ntfy_topic | length > 0
+      - vault_mediamanager_youtube_api_key | trim | length > 0
     fail_msg: >-
       The Mediamanager database password must contain at least 32 hexadecimal
-      characters and the ntfy topic must not be empty.
+      characters, and the ntfy topic and YouTube API key must not be empty.
 
 - name: Check for an existing Mediamanager checkout
   ansible.builtin.stat:
