@@ -1,0 +1,6 @@
+mediamanager_repo_url: "https://github.com/brudijoe/mediamanager.git"
+mediamanager_path: "/opt/mediamanager"
+mediamanager_host_port: "5174"
+mediamanager_db_name: "mediamanager"
+mediamanager_db_user: "mediamanager"
+mediamanager_ntfy_server: "https://ntfy.sh"

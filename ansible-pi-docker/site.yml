@@ -3,7 +3,6 @@
   become: true # Execute sudo
 
   roles:
-    - common
     - docker
     - networking
     - role: mediamanager

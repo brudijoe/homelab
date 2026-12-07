@@ -8,9 +8,10 @@
       Add vault_mediamanager_db_password, vault_mediamanager_ntfy_topic and
       vault_mediamanager_youtube_api_key to the encrypted Ansible vault.
 
-# Without the YouTube key the backend silently falls back to URL identifiers
-# as channel names, so a missing key would go unnoticed.
-- name: Validate Mediamanager database password
+# The password ends up in DATABASE_URL, so it must be URL-safe. Without the
+# YouTube key the backend silently falls back to URL identifiers as channel
+# names, so an empty key would go unnoticed.
+- name: Validate Mediamanager secrets
   ansible.builtin.assert:
     that:
       - vault_mediamanager_db_password is match('^[A-Fa-f0-9]{32,}$')
@@ -20,57 +21,15 @@
       The Mediamanager database password must contain at least 32 hexadecimal
       characters, and the ntfy topic and YouTube API key must not be empty.
 
-- name: Check for an existing Mediamanager checkout
-  ansible.builtin.stat:
-    path: "{{ mediamanager_path }}/.git"
-  register: mediamanager_git_dir
-
-- name: Check for local changes to the copied frontend proxy configuration
-  ansible.builtin.command:
-    argv:
-      - git
-      - -C
-      - "{{ mediamanager_path }}"
-      - diff
-      - --quiet
-      - HEAD
-      - --
-      - mediamanager-web-app/nginx.conf
-  register: mediamanager_proxy_config_diff
-  changed_when: false
-  failed_when: mediamanager_proxy_config_diff.rc not in [0, 1]
-  when: mediamanager_git_dir.stat.exists
-
-- name: Restore copied frontend proxy configuration before updating repository
-  ansible.builtin.command:
-    argv:
-      - git
-      - -C
-      - "{{ mediamanager_path }}"
-      - restore
-      - --source=HEAD
-      - --staged
-      - --worktree
-      - --
-      - mediamanager-web-app/nginx.conf
-  when:
-    - mediamanager_git_dir.stat.exists
-    - mediamanager_proxy_config_diff.rc | default(0) == 1
-
+# force discards changes to tracked files in the checkout on the Pi, so it
+# always matches main. The untracked .env written below is not affected.
 - name: Checkout Mediamanager repository
   ansible.builtin.git:
     repo: "{{ mediamanager_repo_url }}"
     dest: "{{ mediamanager_path }}"
     version: main
     update: true
-
-- name: Install current Mediamanager frontend proxy configuration
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../../mediamanager/mediamanager-web-app/nginx.conf"
-    dest: "{{ mediamanager_path }}/mediamanager-web-app/nginx.conf"
-    owner: root
-    group: root
-    mode: "0644"
+    force: true
 
 - name: Create Mediamanager Docker network
   community.docker.docker_network:
@@ -196,3 +155,8 @@
       - name: mediamanager-network
     networks_cli_compatible: true
     recreate: true
+
+# Every build replaces the previous :latest images and leaves them dangling.
+- name: Remove dangling Docker images
+  community.docker.docker_prune:
+    images: true

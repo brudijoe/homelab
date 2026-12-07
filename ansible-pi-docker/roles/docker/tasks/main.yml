@@ -4,19 +4,17 @@
     file: install.yml
 
 - name: Add raspberry pi user to the docker group
-  user:
+  ansible.builtin.user:
     name: "{{ ansible_user_name }}"
     groups: docker
     append: true # add docker group without removing user from other groups like sudo
 
 - name: Reset SSH connection to apply group changes
-  meta: reset_connection
+  ansible.builtin.meta: reset_connection
 
-- name: Run Docker test container
+# The welcome-to-docker test container used to be started here. Keep this
+# until it is gone from the Pi, then delete the task.
+- name: Remove the Docker test container
   community.docker.docker_container:
-    name: "{{ container_name }}"
-    image: "{{ image_name }}"
-    state: started # Asserts that the container is first present, and then if the container is not running moves it to a running state
-    restart_policy: always
-    published_ports:
-      - "{{ host_port }}:{{ container_port }}"
+    name: welcome-app
+    state: absent

@@ -6,9 +6,11 @@ Homelab playground for learning DevOps with a Raspberry Pi
 ### Install Ansible on WSL
 
 You can use the install_ansible.sh script to install ansible on your WSL.
+Run it as your normal user, without `sudo`; it asks for your password for the
+apt steps. Open a new terminal afterwards so `ansible` is on your `PATH`.
 
 ```bash
-sudo bash ./ansible-pi-docker/install_ansible.sh
+bash ./ansible-pi-docker/install_ansible.sh
 ```
 
 ### Ansible Vault – Creating secrets.pass
@@ -49,8 +51,10 @@ Add these entries with `ansible-vault edit
 unencrypted `vars.yml`.
 
 The Mediamanager role uses a separate PostgreSQL container and persistent
-volume, builds the backend and frontend on the Pi, applies the database schema,
-and publishes the frontend at `http://192.168.0.9:5174/`. Add
+volume, builds the backend and frontend on the Pi from the `main` branch on
+GitHub, applies the database schema, and publishes the frontend at
+`http://192.168.0.9:5174/`. Its non-secret settings (port, paths, database
+name) are in `ansible-pi-docker/roles/mediamanager/defaults/main.yml`. Add
 `vault_mediamanager_db_password` to the encrypted vault using a URL-safe
 hexadecimal password (for example, `openssl rand -hex 32`). Set
 `vault_mediamanager_ntfy_topic` to a private topic name for subtitle
@@ -64,22 +68,8 @@ ansible-galaxy collection install -r ansible-pi-docker/requirements.yml
 ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
 ```
 
-The playbook expects the sibling `mediamanager` checkout to be present beside
-the `homelab` checkout; it copies the local frontend proxy configuration to the
-Pi before building the image. Subchecker is no longer included in the regular
-playbook.
-
-To retire the existing Subchecker deployment on the Pi, run this from the
-homelab repository root in WSL. This removes its frontend, backend, and
-database containers, the `subchecker-postgres-data` volume (permanently
-deleting the database), and its Docker network. The `/opt/subchecker` checkout
-is retained:
-
-```bash
-ansible-playbook ansible-pi-docker/retire-subchecker.yml \
-  --extra-vars confirm_subchecker_purge=true \
-  --ask-become-pass
-```
+Only changes pushed to `main` are deployed; a local `mediamanager` checkout is
+not needed.
 
 ### Restore a Mediamanager backup
 
