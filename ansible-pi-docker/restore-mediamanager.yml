@@ -1,0 +1,134 @@
+---
+# Load a Mediamanager backup (a .dump file from the backup folder) into the
+# database on the Pi. Everything currently in that database is replaced.
+#
+# Usage (from the homelab repository root in WSL):
+#   ansible-playbook ansible-pi-docker/restore-mediamanager.yml \
+#     --extra-vars dump_file=/mnt/d/Backups/mediamanager/mediamanager-2026-12-07.dump \
+#     --extra-vars confirm_mediamanager_restore=true
+- name: Restore the Mediamanager database from a backup
+  hosts: myhosts
+  become: true
+
+  vars:
+    restore_dump_on_pi: /tmp/mediamanager-restore.dump
+
+  tasks:
+    - name: Require the backup file and an explicit confirmation
+      ansible.builtin.assert:
+        that:
+          - dump_file is defined
+          - confirm_mediamanager_restore | default(false) | bool
+        fail_msg: >-
+          This replaces all data in the Mediamanager database. Re-run with
+          --extra-vars dump_file=/path/to/mediamanager-YYYY-MM-DD.dump
+          --extra-vars confirm_mediamanager_restore=true
+
+    - name: Check that the backup file exists on this computer
+      ansible.builtin.stat:
+        path: "{{ dump_file }}"
+      delegate_to: localhost
+      become: false
+      register: restore_dump_stat
+
+    - name: Stop if the backup file is missing
+      ansible.builtin.assert:
+        that:
+          - restore_dump_stat.stat.exists
+        fail_msg: "Backup file not found: {{ dump_file }}"
+
+    # The database container and its schema come from the regular playbook.
+    - name: Check that the Mediamanager database is running
+      community.docker.docker_container_info:
+        name: mediamanager-db
+      register: restore_db_info
+
+    - name: Stop if Mediamanager is not deployed yet
+      ansible.builtin.assert:
+        that:
+          - restore_db_info.exists
+          - restore_db_info.container.State.Running
+        fail_msg: >-
+          The mediamanager-db container is not running. Deploy Mediamanager
+          first: ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
+
+    - name: Restore the backup
+      block:
+        - name: Copy the backup to the Pi
+          ansible.builtin.copy:
+            src: "{{ dump_file }}"
+            dest: "{{ restore_dump_on_pi }}"
+            mode: "0600"
+
+        - name: Copy the backup into the database container
+          ansible.builtin.command:
+            argv:
+              - docker
+              - cp
+              - "{{ restore_dump_on_pi }}"
+              - mediamanager-db:/tmp/mediamanager-restore.dump
+          changed_when: true
+
+        # The backend must not write while the data is being replaced.
+        - name: Stop the Mediamanager backend
+          community.docker.docker_container:
+            name: mediamanager-backend
+            state: stopped
+
+        # --clean drops each table before loading it from the backup, so this
+        # also works on a freshly deployed database that already has the schema.
+        - name: Load the backup into the database
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - mediamanager-db
+              - sh
+              - -c
+              - >-
+                PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -w
+                --clean --if-exists --no-owner --no-acl --exit-on-error
+                -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+                /tmp/mediamanager-restore.dump
+          changed_when: true
+
+        - name: Count the restored videos
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - mediamanager-db
+              - sh
+              - -c
+              - >-
+                PGPASSWORD="$POSTGRES_PASSWORD" psql -w -At
+                -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+                -c 'SELECT COUNT(*) FROM links'
+          register: restore_video_count
+          changed_when: false
+
+        - name: Show the result
+          ansible.builtin.debug:
+            msg: "Restore finished: {{ restore_video_count.stdout }} videos are in the database."
+
+      always:
+        - name: Start the Mediamanager backend again
+          community.docker.docker_container:
+            name: mediamanager-backend
+            state: started
+
+        - name: Remove the backup copy from the database container
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - mediamanager-db
+              - rm
+              - -f
+              - /tmp/mediamanager-restore.dump
+          changed_when: true
+
+        - name: Remove the backup copy from the Pi
+          ansible.builtin.file:
+            path: "{{ restore_dump_on_pi }}"
+            state: absent

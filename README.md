@@ -81,9 +81,24 @@ ansible-playbook ansible-pi-docker/retire-subchecker.yml \
   --ask-become-pass
 ```
 
-The local Subchecker backup task and its Restic repository have been retired.
-When backups are set up again, initialize the desired backup from that
-application's repository instructions.
+### Restore a Mediamanager backup
+
+Mediamanager backups are `.dump` files that a Windows PC downloads from the Pi
+every day (see `scripts/backup/README.md` in the mediamanager repository).
+To load one back into the Pi, run this from the homelab repository root in
+WSL. Windows drives are under `/mnt/`, so `D:\Backups\...` becomes
+`/mnt/d/Backups/...`:
+
+```bash
+ansible-playbook ansible-pi-docker/restore-mediamanager.yml \
+  --extra-vars dump_file=/mnt/d/Backups/mediamanager/mediamanager-2026-12-07.dump \
+  --extra-vars confirm_mediamanager_restore=true
+```
+
+This **replaces all data** in the Mediamanager database. Mediamanager must
+already be deployed; on a new Pi, run `ansible-playbook ansible-pi-docker/site.yml`
+first. The full step-by-step guide for a broken Pi is in the mediamanager
+backup README.
 
 > **Note:** Never commit `secrets.pass`. The `vault.yml` on the other hand is
 > encrypted and can safely be checked into the repository.
