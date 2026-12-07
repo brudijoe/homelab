@@ -157,6 +157,9 @@
     recreate: true
 
 # Every build replaces the previous :latest images and leaves them dangling.
+# Right after the builds the Pi's Docker daemon is slow, so the default 60s
+# timeout is not enough.
 - name: Remove dangling Docker images
   community.docker.docker_prune:
     images: true
+    timeout: 300
