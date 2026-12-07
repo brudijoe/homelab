@@ -92,7 +92,7 @@
                 /tmp/mediamanager-restore.dump
           changed_when: true
 
-        - name: Count the restored videos
+        - name: Count the restored videos, artists and albums
           ansible.builtin.command:
             argv:
               - docker
@@ -103,13 +103,15 @@
               - >-
                 PGPASSWORD="$POSTGRES_PASSWORD" psql -w -At
                 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-                -c 'SELECT COUNT(*) FROM links'
-          register: restore_video_count
+                -c "SELECT 'videos: ' || (SELECT COUNT(*) FROM links)
+                || ', artists: ' || (SELECT COUNT(*) FROM artists)
+                || ', albums: ' || (SELECT COUNT(*) FROM albums)"
+          register: restore_summary
           changed_when: false
 
         - name: Show the result
           ansible.builtin.debug:
-            msg: "Restore finished: {{ restore_video_count.stdout }} videos are in the database."
+            msg: "Restore finished: {{ restore_summary.stdout }}"
 
       always:
         - name: Start the Mediamanager backend again

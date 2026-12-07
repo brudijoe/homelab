@@ -90,14 +90,14 @@ WSL. Windows drives are under `/mnt/`, so `D:\Backups\...` becomes
 `/mnt/d/Backups/...`:
 
 ```bash
-ansible-playbook ansible-pi-docker/restore-mediamanager.yml \
+ansible-playbook ansible-pi-docker/restore-mediamanager.yml --ask-become-pass \
   --extra-vars dump_file=/mnt/d/Backups/mediamanager/mediamanager-2026-12-07.dump \
   --extra-vars confirm_mediamanager_restore=true
 ```
 
 This **replaces all data** in the Mediamanager database. Mediamanager must
-already be deployed; on a new Pi, run `ansible-playbook ansible-pi-docker/site.yml`
-first. The full step-by-step guide for a broken Pi is in the mediamanager
+already be deployed; on a new Pi, run
+`ansible-playbook ansible-pi-docker/site.yml --ask-become-pass` first. The full step-by-step guide for a broken Pi is in the mediamanager
 backup README.
 
 > **Note:** Never commit `secrets.pass`. The `vault.yml` on the other hand is
