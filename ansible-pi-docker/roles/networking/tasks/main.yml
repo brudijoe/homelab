@@ -1,4 +1,0 @@
-# Ansible Tasks Schema
-- name: Install networking tools
-  ansible.builtin.include_tasks:
-    file: install.yml

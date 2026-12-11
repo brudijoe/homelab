@@ -4,8 +4,6 @@
 
   roles:
     - docker
-    - networking
     - role: mediamanager
       tags:
         - mediamanager
-    - sysstat

@@ -1,6 +1,0 @@
-# Ansible Tasks Schema
-- name: Install sysstat
-  ansible.builtin.apt: # advanced package tool
-    name:
-      - sysstat
-    state: present # apt install

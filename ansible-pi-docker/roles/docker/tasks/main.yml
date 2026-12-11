@@ -11,10 +11,3 @@
 
 - name: Reset SSH connection to apply group changes
   ansible.builtin.meta: reset_connection
-
-# The welcome-to-docker test container used to be started here. Keep this
-# until it is gone from the Pi, then delete the task.
-- name: Remove the Docker test container
-  community.docker.docker_container:
-    name: welcome-app
-    state: absent
