@@ -65,6 +65,19 @@
       path: "{{ mediamanager_path }}/mediamanager-backend"
       target: migrate
 
+# The runtime image does not reference the build stage, so its layers would
+# be dangling and the prune task below would delete them. A tag keeps them as
+# the build cache, otherwise every deploy runs npm ci and the build again.
+- name: Build Mediamanager frontend build stage
+  community.docker.docker_image:
+    name: mediamanager-frontend-build
+    tag: latest
+    source: build
+    force_source: true
+    build:
+      path: "{{ mediamanager_path }}/mediamanager-web-app"
+      target: build
+
 - name: Build Mediamanager frontend image
   community.docker.docker_image:
     name: mediamanager-frontend
