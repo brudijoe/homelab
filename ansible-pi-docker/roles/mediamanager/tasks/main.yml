@@ -50,6 +50,7 @@
   community.docker.docker_image:
     name: "{{ mediamanager_image_prefix }}/{{ item }}"
     tag: "{{ mediamanager_image_tag }}"
+    state: present
     source: pull
     force_source: true
   loop:
@@ -118,6 +119,9 @@
     image: "{{ mediamanager_image_prefix }}/mediamanager-backend:{{ mediamanager_image_tag }}"
     state: started
     restart_policy: unless-stopped
+    # Node as PID 1 ignores SIGTERM, so docker stop waited 10s before killing
+    # it. The init process forwards the signal and Node exits right away.
+    init: true
     env_file: "{{ mediamanager_path }}/.env"
     networks:
       - name: mediamanager-network
