@@ -51,8 +51,9 @@ Add these entries with `ansible-vault edit
 unencrypted `vars.yml`.
 
 The Mediamanager role uses a separate PostgreSQL container and persistent
-volume, builds the backend and frontend on the Pi from the `main` branch on
-GitHub, applies the database schema, and publishes the frontend at
+volume, pulls the backend, migration and frontend images from the GitHub
+Container Registry (`ghcr.io/brudijoe/mediamanager-*`), applies the database
+schema, and publishes the frontend at
 `http://192.168.0.9:5174/`. Its non-secret settings (port, paths, database
 name) are in `ansible-pi-docker/roles/mediamanager/defaults/main.yml`. Add
 `vault_mediamanager_db_password` to the encrypted vault using a URL-safe
@@ -68,8 +69,10 @@ ansible-galaxy collection install -r ansible-pi-docker/requirements.yml
 ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
 ```
 
-Only changes pushed to `main` are deployed; a local `mediamanager` checkout is
-not needed.
+The images are built by the "Docker images" GitHub Actions workflow in the
+mediamanager repository on every push to `main`. Wait until that run has
+finished before deploying, otherwise the Pi pulls the previous images. A
+local `mediamanager` checkout is not needed.
 
 ### Restore a Mediamanager backup
 

@@ -1,4 +1,6 @@
-mediamanager_repo_url: "https://github.com/brudijoe/mediamanager.git"
+# Built by the "Docker images" GitHub Actions workflow in the mediamanager repo.
+mediamanager_image_prefix: "ghcr.io/brudijoe"
+mediamanager_image_tag: "latest"
 mediamanager_path: "/opt/mediamanager"
 mediamanager_host_port: "5174"
 mediamanager_db_name: "mediamanager"

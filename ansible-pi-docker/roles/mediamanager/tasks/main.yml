@@ -21,15 +21,14 @@
       The Mediamanager database password must contain at least 32 hexadecimal
       characters, and the ntfy topic and YouTube API key must not be empty.
 
-# force discards changes to tracked files in the checkout on the Pi, so it
-# always matches main. The untracked .env written below is not affected.
-- name: Checkout Mediamanager repository
-  ansible.builtin.git:
-    repo: "{{ mediamanager_repo_url }}"
-    dest: "{{ mediamanager_path }}"
-    version: main
-    update: true
-    force: true
+# Only holds the .env file; the images come prebuilt from the registry.
+- name: Create Mediamanager directory
+  ansible.builtin.file:
+    path: "{{ mediamanager_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 - name: Create Mediamanager Docker network
   community.docker.docker_network:
@@ -45,48 +44,18 @@
     mode: "0600"
   no_log: true
 
-- name: Build Mediamanager backend image
+# The images are built by GitHub Actions, because building on the Pi took
+# several minutes. force_source pulls again even if a :latest image exists.
+- name: Pull Mediamanager images
   community.docker.docker_image:
-    name: mediamanager-backend
-    tag: latest
-    source: build
+    name: "{{ mediamanager_image_prefix }}/{{ item }}"
+    tag: "{{ mediamanager_image_tag }}"
+    source: pull
     force_source: true
-    build:
-      path: "{{ mediamanager_path }}/mediamanager-backend"
-      target: runtime
-
-- name: Build Mediamanager migration image
-  community.docker.docker_image:
-    name: mediamanager-migrations
-    tag: latest
-    source: build
-    force_source: true
-    build:
-      path: "{{ mediamanager_path }}/mediamanager-backend"
-      target: migrate
-
-# The runtime image does not reference the build stage, so its layers would
-# be dangling and the prune task below would delete them. A tag keeps them as
-# the build cache, otherwise every deploy runs npm ci and the build again.
-- name: Build Mediamanager frontend build stage
-  community.docker.docker_image:
-    name: mediamanager-frontend-build
-    tag: latest
-    source: build
-    force_source: true
-    build:
-      path: "{{ mediamanager_path }}/mediamanager-web-app"
-      target: build
-
-- name: Build Mediamanager frontend image
-  community.docker.docker_image:
-    name: mediamanager-frontend
-    tag: latest
-    source: build
-    force_source: true
-    build:
-      path: "{{ mediamanager_path }}/mediamanager-web-app"
-      target: runtime
+  loop:
+    - mediamanager-backend
+    - mediamanager-migrations
+    - mediamanager-frontend
 
 - name: Start Mediamanager database
   community.docker.docker_container:
@@ -132,7 +101,7 @@
 - name: Apply Mediamanager database schema
   community.docker.docker_container:
     name: mediamanager-migrate
-    image: mediamanager-migrations:latest
+    image: "{{ mediamanager_image_prefix }}/mediamanager-migrations:{{ mediamanager_image_tag }}"
     command: npm run db:push
     state: started
     detach: false
@@ -146,7 +115,7 @@
 - name: Start Mediamanager backend
   community.docker.docker_container:
     name: mediamanager-backend
-    image: mediamanager-backend:latest
+    image: "{{ mediamanager_image_prefix }}/mediamanager-backend:{{ mediamanager_image_tag }}"
     state: started
     restart_policy: unless-stopped
     env_file: "{{ mediamanager_path }}/.env"
@@ -159,7 +128,7 @@
 - name: Start Mediamanager frontend
   community.docker.docker_container:
     name: mediamanager-frontend
-    image: mediamanager-frontend:latest
+    image: "{{ mediamanager_image_prefix }}/mediamanager-frontend:{{ mediamanager_image_tag }}"
     state: started
     restart_policy: unless-stopped
     published_ports:
@@ -169,10 +138,7 @@
     networks_cli_compatible: true
     recreate: true
 
-# Every build replaces the previous :latest images and leaves them dangling.
-# Right after the builds the Pi's Docker daemon is slow, so the default 60s
-# timeout is not enough.
+# Every pull of a new :latest image leaves the previous one dangling.
 - name: Remove dangling Docker images
   community.docker.docker_prune:
     images: true
-    timeout: 300
