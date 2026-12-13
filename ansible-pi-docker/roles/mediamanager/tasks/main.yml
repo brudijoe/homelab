@@ -55,8 +55,17 @@
     force_source: true
   loop:
     - mediamanager-backend
-    - mediamanager-migrations
     - mediamanager-frontend
+
+# The database schema used to be applied by a separate migration image with
+# drizzle-kit push. The backend now applies versioned migrations at startup,
+# so the old image is no longer needed. This task can go once the Pi was
+# deployed with it.
+- name: Remove the old Mediamanager migration image
+  community.docker.docker_image:
+    name: "{{ mediamanager_image_prefix }}/mediamanager-migrations"
+    tag: "{{ mediamanager_image_tag }}"
+    state: absent
 
 - name: Start Mediamanager database
   community.docker.docker_container:
@@ -88,31 +97,8 @@
   delay: 2
   until: mediamanager_db_ready.rc == 0
 
-- name: Inspect existing Mediamanager backend
-  community.docker.docker_container_info:
-    name: mediamanager-backend
-  register: mediamanager_backend_info
-
-- name: Stop existing Mediamanager backend before schema update
-  community.docker.docker_container:
-    name: mediamanager-backend
-    state: stopped
-  when: mediamanager_backend_info.exists
-
-- name: Apply Mediamanager database schema
-  community.docker.docker_container:
-    name: mediamanager-migrate
-    image: "{{ mediamanager_image_prefix }}/mediamanager-migrations:{{ mediamanager_image_tag }}"
-    command: npm run db:push
-    state: started
-    detach: false
-    cleanup: true
-    env_file: "{{ mediamanager_path }}/.env"
-    networks:
-      - name: mediamanager-network
-    networks_cli_compatible: true
-  no_log: true
-
+# Applies the database migrations from the image before the server starts.
+# recreate stops the old backend first, so the old code never meets the new schema.
 - name: Start Mediamanager backend
   community.docker.docker_container:
     name: mediamanager-backend
@@ -141,6 +127,19 @@
       - name: mediamanager-network
     networks_cli_compatible: true
     recreate: true
+
+# The backend exits when a migration fails, and Docker restarts it again and
+# again. Without this check the deploy would still report success. /health
+# goes through the frontend's nginx, so it also checks the published port.
+- name: Wait until Mediamanager reports backend and database as healthy
+  ansible.builtin.uri:
+    url: "http://localhost:{{ mediamanager_host_port }}/health"
+    status_code: 200
+  register: mediamanager_health
+  retries: 30
+  delay: 2
+  until: mediamanager_health.status == 200
+  changed_when: false
 
 # Every pull of a new :latest image leaves the previous one dangling.
 - name: Remove dangling Docker images

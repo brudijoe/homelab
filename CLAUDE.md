@@ -122,12 +122,15 @@ Source: [Ansible tips and tricks](https://docs.ansible.com/ansible/latest/tips_t
 
 Source: [Drizzle migrations](https://orm.drizzle.team/docs/migrations)
 
-- The schema is applied with `drizzle-kit push` in its own container before
-  the backend starts. Drizzle documents this as a valid production flow.
-- Switching to versioned migrations (`drizzle-kit generate` + `migrate()`)
-  is a deliberate decision, not a side change; an existing database is
-  marked as applied with `drizzle-kit pull --init`
-  ([#initial-pull](https://orm.drizzle.team/docs/drizzle-kit-pull#initial-pull)).
+- The schema lives as versioned SQL migrations in the mediamanager repo
+  (`mediamanager-backend/drizzle/`, made with `drizzle-kit generate`). The
+  backend applies them with `migrate()` at startup, so the role needs no
+  migration step of its own.
+- A database that was set up with the old `drizzle-kit push` flow (Pi until
+  December 2026, older backups) is taken over by the backend itself: it
+  records the first migration as applied without running it.
+- A failed migration makes the backend exit and restart in a loop; the role
+  catches this by waiting for `/health` at the end of the deploy.
 
 ## Commits
 

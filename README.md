@@ -51,10 +51,11 @@ Add these entries with `ansible-vault edit
 unencrypted `vars.yml`.
 
 The Mediamanager role uses a separate PostgreSQL container and persistent
-volume, pulls the backend, migration and frontend images from the GitHub
-Container Registry (`ghcr.io/brudijoe/mediamanager-*`), applies the database
-schema, and publishes the frontend at
-`http://192.168.0.9:5174/`. Its non-secret settings (port, paths, database
+volume, pulls the backend and frontend images from the GitHub Container
+Registry (`ghcr.io/brudijoe/mediamanager-*`), and publishes the frontend at
+`http://192.168.0.9:5174/`. The backend applies the database migrations
+itself when it starts; the deploy waits until `/health` reports the backend
+and database as healthy. Its non-secret settings (port, paths, database
 name) are in `ansible-pi-docker/roles/mediamanager/defaults/main.yml`. Add
 `vault_mediamanager_db_password` to the encrypted vault using a URL-safe
 hexadecimal password (for example, `openssl rand -hex 32`). Set
