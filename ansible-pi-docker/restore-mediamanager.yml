@@ -75,8 +75,26 @@
             name: mediamanager-backend
             state: stopped
 
-        # --clean drops each table before loading it from the backup, so this
-        # also works on a freshly deployed database that already has the schema.
+        # pg_restore --clean only drops the tables the backup knows. An older
+        # backup still has "links", so a newer "videos" table would stay and
+        # block the restore. Starting empty loads exactly the backup's state;
+        # the backend then applies the newer migrations when it starts again.
+        - name: Empty the database
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - mediamanager-db
+              - sh
+              - -c
+              - >-
+                PGPASSWORD="$POSTGRES_PASSWORD" psql -w -v ON_ERROR_STOP=1
+                -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+                -c "DROP SCHEMA IF EXISTS drizzle CASCADE"
+                -c "DROP SCHEMA public CASCADE"
+                -c "CREATE SCHEMA public"
+          changed_when: true
+
         - name: Load the backup into the database
           ansible.builtin.command:
             argv:
@@ -100,10 +118,13 @@
               - mediamanager-db
               - sh
               - -c
+              # Backups from before December 2026 call the videos table "links".
               - >-
-                PGPASSWORD="$POSTGRES_PASSWORD" psql -w -At
-                -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-                -c "SELECT 'videos: ' || (SELECT COUNT(*) FROM links)
+                export PGPASSWORD="$POSTGRES_PASSWORD" &&
+                videos_table=$(psql -w -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+                -c "SELECT coalesce(to_regclass('public.videos'), to_regclass('public.links'))") &&
+                psql -w -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+                -c "SELECT 'videos: ' || (SELECT COUNT(*) FROM $videos_table)
                 || ', artists: ' || (SELECT COUNT(*) FROM artists)
                 || ', albums: ' || (SELECT COUNT(*) FROM albums)"
           register: restore_summary

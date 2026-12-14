@@ -89,7 +89,9 @@ ansible-playbook ansible-pi-docker/restore-mediamanager.yml --ask-become-pass \
   --extra-vars confirm_mediamanager_restore=true
 ```
 
-This **replaces all data** in the Mediamanager database. Mediamanager must
+This **replaces all data** in the Mediamanager database: the playbook empties
+it first, so a backup from an older app version loads exactly as it was, and
+the backend updates it to the current schema when it starts. Mediamanager must
 already be deployed; on a new Pi, run
 `ansible-playbook ansible-pi-docker/site.yml --ask-become-pass` first. The full step-by-step guide for a broken Pi is in the mediamanager
 backup README.
