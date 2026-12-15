@@ -6,12 +6,17 @@
 #   ansible-playbook ansible-pi-docker/restore-mediamanager.yml \
 #     --extra-vars dump_file=/mnt/d/Backups/mediamanager/mediamanager-2026-12-07.dump \
 #     --extra-vars confirm_mediamanager_restore=true
+#
+# Add the member and channel pictures from the backup folder with
+#     --extra-vars images_dir=/mnt/d/Backups/mediamanager/images
+# Pictures are only added; pictures already on the Pi stay.
 - name: Restore the Mediamanager database from a backup
   hosts: myhosts
   become: true
 
   vars:
     restore_dump_on_pi: /tmp/mediamanager-restore.dump
+    restore_images_on_pi: /tmp/mediamanager-restore-images
 
   tasks:
     - name: Require the backup file and an explicit confirmation
@@ -51,6 +56,30 @@
         fail_msg: >-
           The mediamanager-db container is not running. Deploy Mediamanager
           first: ansible-playbook ansible-pi-docker/site.yml --tags mediamanager
+
+    - name: Restore the pictures
+      when: images_dir is defined
+      block:
+        - name: Copy the pictures to the Pi
+          ansible.builtin.copy:
+            src: "{{ images_dir | regex_replace('/*$', '') }}/"
+            dest: "{{ restore_images_on_pi }}/"
+            mode: preserve
+
+        # tar as the node user, so the backend can add and remove pictures
+        # in these folders later. docker cp would create them as root.
+        - name: Add the pictures to the backend's volume
+          ansible.builtin.shell:
+            cmd: >-
+              tar -C {{ restore_images_on_pi }} -cf - . |
+              docker exec -i -u node mediamanager-backend tar -C /app/data/images -xf -
+          changed_when: true
+
+      always:
+        - name: Remove the picture copy from the Pi
+          ansible.builtin.file:
+            path: "{{ restore_images_on_pi }}"
+            state: absent
 
     - name: Restore the backup
       block:

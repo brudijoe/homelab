@@ -30,6 +30,23 @@
     group: root
     mode: "0755"
 
+# The only command the backup SSH key may run (see register-backup-key.ps1 in
+# the mediamanager repo): "images" sends the pictures as a tar archive,
+# anything else the database dump.
+- name: Install the Mediamanager backup command
+  ansible.builtin.copy:
+    dest: /usr/local/bin/mediamanager-backup
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      if [ "${SSH_ORIGINAL_COMMAND:-}" = "images" ]; then
+          exec docker exec mediamanager-backend tar -C /app/data/images -cf - .
+      fi
+      exec docker exec mediamanager-db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'
+
 - name: Create Mediamanager Docker network
   community.docker.docker_network:
     name: mediamanager-network
@@ -109,6 +126,10 @@
     # it. The init process forwards the signal and Node exits right away.
     init: true
     env_file: "{{ mediamanager_path }}/.env"
+    # Member and channel pictures. A volume, so they survive a new image; the
+    # backup on the PC fetches them through mediamanager-backup.
+    volumes:
+      - mediamanager-images:/app/data/images
     networks:
       - name: mediamanager-network
     networks_cli_compatible: true
